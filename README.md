@@ -1,0 +1,66 @@
+# Bootstrap on a GPU
+
+**On an Apple M3, the GPU is about 1.5 to 3 times as fast as a tuned CPU version once the problem is large enough. For tiny problems it is slower.**
+
+A bootstrap estimates uncertainty by refitting a model on thousands of random resamples. Each refit is independent, so the work suits a GPU. This project compares ways to do it. All data is simulated.
+
+## The problem
+
+- **Model:** P(y = 1) = sigmoid(a + b × x). We want the uncertainty in b.
+- **Related rows:** rows come in groups that share a random shift, so whole groups are resampled, not single rows.
+- **Method:** Newton's method. With two parameters, each step needs only five sums over the rows and a 2 × 2 solve.
+
+## Versions
+
+| Version | File | How it works |
+|---|---|---|
+| NumPy loop | [loop.py](bootstrap/loop.py) | One resample at a time, 64-bit. The reference the others must match |
+| Batched CPU | [cpu.py](bootstrap/cpu.py) | Many resamples at once, 32-bit, one thread per core |
+| Metal GPU | [metal.py](bootstrap/metal.py) | The same batched code on an Apple GPU, through MLX |
+| CUDA GPU | [cuda.py](bootstrap/cuda.py) | **Not written yet** |
+
+The batched CPU and Metal versions share one function, [newton.py](bootstrap/newton.py), so they do the same work.
+
+## Results
+
+<!-- table -->
+| Rows | Resamples | NumPy loop | Batched CPU | Metal GPU | Batched CPU against loop | Metal GPU against batched CPU |
+| --- | --- | --- | --- | --- | --- | --- |
+| 500 | 10 | 0.87 ms | 0.28 ms | 0.77 ms | 3.1× | 0.4× |
+| 500 | 1,000 | 84 ms | 5.4 ms | 2.4 ms | 15.5× | 2.3× |
+| 5,000 | 10 | 3.6 ms | 1.5 ms | 1 ms | 2.4× | 1.5× |
+| 5,000 | 1,000 | 359 ms | 47 ms | 20 ms | 7.6× | 2.3× |
+| 20,000 | 10 | 12 ms | 3.3 ms | 1.1 ms | 3.7× | 3.1× |
+| 20,000 | 100 | 123 ms | 19 ms | 7.4 ms | 6.3× | 2.6× |
+| 20,000 | 1,000 | 1,240 ms | 179 ms | 76 ms | 6.9× | 2.4× |
+| 20,000 | 5,000 | 6,180 ms | 960 ms | 549 ms | 6.4× | 1.7× |
+
+Apple M3, 8 CPU threads. Simulated data. Below 1× means slower. Largest difference from the 64-bit loop: 1.4e-07.
+<!-- end table -->
+
+- **The CPU gain has three causes:** batching, 32-bit numbers and 8 threads. It is not from batching alone.
+- **Timings vary between runs.** In two full runs, the GPU's advantage was 1.6× and 2.4× at 20,000 × 1,000, and 2.5× and 1.7× at 20,000 × 5,000. The table shows the second run.
+- **Comparing the GPU only with the loop would mislead,** because most of that gap closes without a GPU.
+
+## What makes it fair
+
+- Both batched versions try the same three batch sizes and keep the fastest, which is then timed again.
+- GPU times include copying data in and results out. They leave out the first call, which compiles the code. All first calls are in [benchmark.json](results/benchmark.json).
+- Times are medians of 7 runs, or a single run for the loop at the largest sizes.
+
+This is one laptop whose CPU and GPU share memory. A separate graphics card has different copying costs.
+
+## Limits
+
+- The batched versions always take 8 Newton steps. A fit that has not converged by then returns NaN, not a wrong number.
+- Only one x variable is supported.
+
+## Run it
+
+Needs Python 3.10 or later. The Metal version needs an Apple silicon Mac and is skipped elsewhere.
+
+```
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pytest
+.venv/bin/python benchmark.py    # about a minute or two; rewrites the table above
+```
