@@ -6,7 +6,7 @@ from scipy.special import expit
 from bootstrap import cpu, cuda, loop, metal, simulate
 
 BATCHED = [pytest.param(v, id=v.__name__.split(".")[-1],
-                        marks=pytest.mark.skipif(not v.available(), reason="not available on this machine, or not written"))
+                        marks=pytest.mark.skipif(not v.available(), reason="needs hardware this machine does not have"))
            for v in (cpu, metal, cuda)]
 
 

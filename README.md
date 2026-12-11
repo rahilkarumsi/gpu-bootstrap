@@ -17,11 +17,15 @@ A bootstrap estimates uncertainty by refitting a model on thousands of random re
 | NumPy loop | [loop.py](bootstrap/loop.py) | One resample at a time, 64-bit. The reference the others must match |
 | Batched CPU | [cpu.py](bootstrap/cpu.py) | Many resamples at once, 32-bit, one thread per core |
 | Metal GPU | [metal.py](bootstrap/metal.py) | The same batched code on an Apple GPU, through MLX |
-| CUDA GPU | [cuda.py](bootstrap/cuda.py) | **Not written yet** |
+| CUDA GPU | [cuda.py](bootstrap/cuda.py) | One NVIDIA GPU thread per resample, through CuPy. **No results yet** |
 
-The batched CPU and Metal versions share one function, [newton.py](bootstrap/newton.py), so they do the same work.
+The batched CPU and Metal versions share one function, [newton.py](bootstrap/newton.py), so they do the same work. The CUDA kernel does the same 8 Newton steps by hand, with the same rule for marking a fit that did not converge.
+
+**The CUDA version was written with AI help.** On a Mac it is skipped, so it has not yet been run on a real NVIDIA GPU. Its kernel code was checked on a Mac by compiling it as ordinary C++ and running the same tests.
 
 ## Results
+
+These are from one Mac. Results from different machines are not directly comparable: the chips, memory and software all differ, and so does what else is running.
 
 <!-- table -->
 | Rows | Resamples | NumPy loop | Batched CPU | Metal GPU | Batched CPU against loop | Metal GPU against batched CPU |
@@ -35,7 +39,7 @@ The batched CPU and Metal versions share one function, [newton.py](bootstrap/new
 | 20,000 | 1,000 | 1,240 ms | 179 ms | 76 ms | 6.9× | 2.4× |
 | 20,000 | 5,000 | 6,180 ms | 960 ms | 549 ms | 6.4× | 1.7× |
 
-Apple M3, 8 CPU threads. Simulated data. Below 1× means slower. Largest difference from the 64-bit loop: 1.4e-07.
+CPU: Apple M3, 8 threads. GPU: Apple M3 (Metal GPU). Simulated data. Below 1× means slower. Largest difference from the 64-bit loop: 1.4e-07.
 <!-- end table -->
 
 - **The CPU gain has three causes:** batching, 32-bit numbers and 8 threads. It is not from batching alone.
@@ -52,12 +56,17 @@ This is one laptop whose CPU and GPU share memory. A separate graphics card has 
 
 ## Limits
 
+- **The CUDA version may leave the GPU mostly idle.** It uses the same batch sizes as the other versions, which limit how many resamples go to the GPU at once: at 20,000 rows, at most 200 threads per launch. An NVIDIA GPU has thousands of cores.
 - The batched versions always take 8 Newton steps. A fit that has not converged by then returns NaN, not a wrong number.
 - Only one x variable is supported.
 
-## Run it
+## Run it on an NVIDIA GPU
 
-Needs Python 3.10 or later. The Metal version needs an Apple silicon Mac and is skipped elsewhere.
+Open [run_cuda.ipynb](run_cuda.ipynb) in [Google Colab](https://colab.research.google.com/github/rahilkarumsi/gpu-bootstrap/blob/main/run_cuda.ipynb), choose a GPU runtime, and run all cells. It installs CuPy if needed, runs the tests and the benchmark, and prints the results.
+
+## Run it on a Mac or any computer
+
+Needs Python 3.10 or later. The Metal version needs an Apple silicon Mac, and the CUDA version needs an NVIDIA GPU and CuPy. Each is skipped where it cannot run.
 
 ```
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
