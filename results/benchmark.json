@@ -1,5 +1,8 @@
 {
- "chip": "Apple M3",
+ "cpu": "Apple M3",
+ "gpus": {
+  "metal": "Apple M3"
+ },
  "threads": 8,
  "numpy": "2.5.5",
  "sizes": [

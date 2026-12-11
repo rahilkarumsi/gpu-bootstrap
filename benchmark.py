@@ -60,10 +60,23 @@ def measure(rows, resamples):
     return out
 
 
-def chip():
+def cpu_name():
     if platform.system() == "Darwin":
         return subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip()
+    if Path("/proc/cpuinfo").exists():  # Linux, including Colab
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
     return platform.processor() or platform.machine()
+
+
+def gpu_names():
+    names = {}
+    if metal.available():
+        names["metal"] = metal.mx.device_info()["device_name"]
+    if cuda.available():
+        names["cuda"] = cuda.name()
+    return names
 
 
 def ms(seconds):
@@ -80,7 +93,8 @@ def table(result):
         lines.append([f"{s['rows']:,}", f"{s['resamples']:,}"] + [ms(t[n]) for n in used]
                      + [f"{t['loop'] / t['cpu']:.1f}×"] + [f"{t['cpu'] / t[g]:.1f}×" for g in gpus])
     error = max(s[n]["max_error"] for s in result["sizes"] for n in used if n != "loop")
-    note = (f"{result['chip']}, {result['threads']} CPU threads. Simulated data. Below 1× means slower. "
+    gpu = ", ".join(f"{name} ({NAMES[key]})" for key, name in result["gpus"].items()) or "none"
+    note = (f"CPU: {result['cpu']}, {result['threads']} threads. GPU: {gpu}. Simulated data. Below 1× means slower. "
             f"Largest difference from the 64-bit loop: {error:.1e}.")
     return "\n".join("| " + " | ".join(line) + " |" for line in lines) + "\n\n" + note
 
@@ -94,7 +108,7 @@ if __name__ == "__main__":
             sizes.append(measure(*size))
             print({k: v if isinstance(v, int) else ms(v["seconds"]) for k, v in sizes[-1].items()}, flush=True)
         OUT.parent.mkdir(exist_ok=True)
-        OUT.write_text(json.dumps({"chip": chip(), "threads": os.cpu_count(), "numpy": np.__version__, "sizes": sizes}, indent=1))
+        OUT.write_text(json.dumps({"cpu": cpu_name(), "gpus": gpu_names(), "threads": os.cpu_count(), "numpy": np.__version__, "sizes": sizes}, indent=1))
     text = README.read_text()
     before, after = text.split(START)[0], text.split(END)[1]
     README.write_text(before + START + "\n" + table(json.loads(OUT.read_text())) + "\n" + END + after)
