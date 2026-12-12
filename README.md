@@ -17,11 +17,11 @@ A bootstrap estimates uncertainty by refitting a model on thousands of random re
 | NumPy loop | [loop.py](bootstrap/loop.py) | One resample at a time, 64-bit. The reference the others must match |
 | Batched CPU | [cpu.py](bootstrap/cpu.py) | Many resamples at once, 32-bit, one thread per core |
 | Metal GPU | [metal.py](bootstrap/metal.py) | The same batched code on an Apple GPU, through MLX |
-| CUDA GPU | [cuda.py](bootstrap/cuda.py) | One NVIDIA GPU thread per resample, through CuPy. **No results yet** |
+| CUDA GPU | [cuda.py](bootstrap/cuda.py) | One NVIDIA GPU thread per resample, through CuPy. One Colab T4 run, before the batching fix: [colab_t4_before.md](results/colab_t4_before.md) |
 
 The batched CPU and Metal versions share one function, [newton.py](bootstrap/newton.py), so they do the same work. The CUDA kernel does the same 8 Newton steps by hand, with the same rule for marking a fit that did not converge.
 
-**The CUDA version was written with AI help.** On a Mac it is skipped, so it has not yet been run on a real NVIDIA GPU. Its kernel code was checked on a Mac by compiling it as ordinary C++ and running the same tests.
+**The CUDA version was written with AI help.** On a Mac it is skipped. Its kernel code was checked on a Mac by compiling it as ordinary C++ and running the same tests, and it has since passed every test on a Colab T4.
 
 ## Results
 
@@ -56,7 +56,7 @@ This is one laptop whose CPU and GPU share memory. A separate graphics card has 
 
 ## Limits
 
-- **The CUDA version may leave the GPU mostly idle.** It uses the same batch sizes as the other versions, which limit how many resamples go to the GPU at once: at 20,000 rows, at most 200 threads per launch. An NVIDIA GPU has thousands of cores.
+- **The CUDA batching was fixed after the first T4 run, and the fix has not been run on a GPU yet.** That run ([colab_t4_before.md](results/colab_t4_before.md), code 8401ac1) sized CUDA batches by resamples × rows, like the CPU, which allowed at most 200 threads per launch at 20,000 rows. The GPU only holds resamples × groups weights, so batches are now sized by that: at 20,000 rows (800 groups), up to 5,000 resamples per launch. The CPU and Metal batching are unchanged.
 - The batched versions always take 8 Newton steps. A fit that has not converged by then returns NaN, not a wrong number.
 - Only one x variable is supported.
 

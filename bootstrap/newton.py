@@ -19,7 +19,11 @@ def newton(xp, sigmoid, x, y, group, weights):
     return xp.where(converged, b, xp.full(b.shape, float("nan"), dtype=xp.float32))
 
 
-def chunks(weights, rows, batch):
-    """Split the resamples so that each piece has at most `batch` numbers (resamples x rows)."""
-    size = max(1, batch // rows)
+def chunks(weights, per_resample, batch):
+    """Split the resamples so that each piece has at most `batch` numbers (resamples x per_resample).
+
+    The CPU and Metal versions pass the number of rows, because they build a resamples x rows array.
+    The CUDA version passes the number of groups, because it only copies the resamples x groups weights.
+    """
+    size = max(1, batch // per_resample)
     return [weights[i:i + size] for i in range(0, len(weights), size)]

@@ -41,7 +41,9 @@ def test_batched_matches_loop(version, problem):
 
 
 @pytest.mark.parametrize("version", BATCHED)
-@pytest.mark.parametrize("batch", [1, 7 * 1800, 10**9])  # one resample at a time, uneven pieces, everything at once
+# One resample at a time, uneven pieces (7 resamples for CUDA, which counts groups; 7 for the others, which count rows),
+# everything at once.
+@pytest.mark.parametrize("batch", [1, 7 * 60, 7 * 1800, 10**9])
 def test_batch_size_does_not_change_the_answer(version, batch, problem):
     *args, expected = problem
     result = version.slopes(*args, batch=batch)

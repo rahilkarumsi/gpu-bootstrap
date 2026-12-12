@@ -72,7 +72,9 @@ def slopes(x, y, group, weights, batch=500_000):
     """The same inputs and output as the other versions: one float32 slope per resample, NaN if not converged."""
     x, y, group = cp.asarray(x, dtype=cp.float32), cp.asarray(y, dtype=cp.float32), cp.asarray(group, dtype=cp.int32)
     results = []
-    for w in chunks(weights, len(x), batch):
+    # The GPU holds only the weights, groups x resamples, so size the pieces by groups, not rows.
+    # Sizing them by rows, as the CPU does, sent as few as 200 resamples per launch at 20,000 rows.
+    for w in chunks(weights, weights.shape[1], batch):
         resamples = len(w)
         w = cp.asarray(np.ascontiguousarray(w.T, dtype=np.float32))  # turned to groups x resamples, as the kernel reads it
         slope = cp.empty(resamples, dtype=cp.float32)
