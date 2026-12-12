@@ -17,7 +17,7 @@ A bootstrap estimates uncertainty by refitting a model on thousands of random re
 | NumPy loop | [loop.py](bootstrap/loop.py) | One resample at a time, 64-bit. The reference the others must match |
 | Batched CPU | [cpu.py](bootstrap/cpu.py) | Many resamples at once, 32-bit, one thread per core |
 | Metal GPU | [metal.py](bootstrap/metal.py) | The same batched code on an Apple GPU, through MLX |
-| CUDA GPU | [cuda.py](bootstrap/cuda.py) | One NVIDIA GPU thread per resample, through CuPy. One Colab T4 run, before the batching fix: [colab_t4_before.md](results/colab_t4_before.md) |
+| CUDA GPU | [cuda.py](bootstrap/cuda.py) | One NVIDIA GPU thread per resample, through CuPy. Run on a Colab T4: see [CUDA on a T4](#cuda-on-a-t4) |
 
 The batched CPU and Metal versions share one function, [newton.py](bootstrap/newton.py), so they do the same work. The CUDA kernel does the same 8 Newton steps by hand, with the same rule for marking a fit that did not converge.
 
@@ -46,6 +46,30 @@ CPU: Apple M3, 8 threads. GPU: Apple M3 (Metal GPU). Simulated data. Below 1× m
 - **Timings vary between runs.** In two full runs, the GPU's advantage was 1.6× and 2.4× at 20,000 × 1,000, and 2.5× and 1.7× at 20,000 × 5,000. The table shows the second run.
 - **Comparing the GPU only with the loop would mislead,** because most of that gap closes without a GPU.
 
+## CUDA on a T4
+
+**After a batching fix, the CUDA version is up to 15.8× faster on the same T4, at 20,000 rows × 5,000 resamples.**
+
+- **The problem:** CUDA batches were sized by resamples × rows, as the CPU's are. But the GPU holds only the resamples × groups weights, not a resamples × rows array. So at 20,000 rows, a launch got at most 200 resamples, one thread each, on a GPU with thousands of cores.
+- **The fix:** CUDA now sizes batches by resamples × groups. At 20,000 rows (800 groups), a launch can take up to 5,000 resamples. The CPU and Metal batching are unchanged.
+
+CUDA times on a Tesla T4 in Google Colab, before ([8401ac1](results/colab_t4_before.md)) and after ([2fca2b1](results/colab_t4_after.md)) the fix:
+
+| Rows | Resamples | Before | After | Change |
+| --- | --- | --- | --- | --- |
+| 500 | 10 | 1.8 ms | 1.6 ms | about the same |
+| 500 | 1,000 | 2.7 ms | 2.7 ms | same |
+| 5,000 | 10 | 11 ms | 15 ms | slower, but a small job, so likely noise |
+| 5,000 | 1,000 | 22 ms | 13 ms | 1.7× faster |
+| 20,000 | 10 | 43 ms | 43 ms | same |
+| 20,000 | 100 | 42 ms | 42 ms | same |
+| 20,000 | 1,000 | 216 ms | 46 ms | 4.7× faster |
+| 20,000 | 5,000 | 1,077 ms | 68 ms | 15.8× faster |
+
+- **The fix matters only for large jobs.** It helps only where the old sizing split the resamples across several launches, which takes many rows and many resamples.
+- **One run each.** These are single runs on two Colab sessions with the same GPU type, so small differences are noise.
+- **Do not compare the CUDA speedup with the Mac's.** In Colab the GPU's lead over the batched CPU reaches 177× at 20,000 × 5,000, but Colab's CPU has only 2 threads, against the M3's 8. The full Colab tables, including the CPU times, are in the two results files.
+
 ## What makes it fair
 
 - Both batched versions try the same three batch sizes and keep the fastest, which is then timed again.
@@ -56,7 +80,7 @@ This is one laptop whose CPU and GPU share memory. A separate graphics card has 
 
 ## Limits
 
-- **The CUDA batching was fixed after the first T4 run, and the fix has not been run on a GPU yet.** That run ([colab_t4_before.md](results/colab_t4_before.md), code 8401ac1) sized CUDA batches by resamples × rows, like the CPU, which allowed at most 200 threads per launch at 20,000 rows. The GPU only holds resamples × groups weights, so batches are now sized by that: at 20,000 rows (800 groups), up to 5,000 resamples per launch. The CPU and Metal batching are unchanged.
+- The CUDA results come from one GPU type, a T4 in Colab. Other NVIDIA GPUs will differ.
 - The batched versions always take 8 Newton steps. A fit that has not converged by then returns NaN, not a wrong number.
 - Only one x variable is supported.
 
